@@ -1,0 +1,74 @@
+/* Styles for the certificate request pages. Layout shell comes from dashboard/ResidentDashboard.css */
+.req-main { display: grid; gap: 16px; align-content: start; }
+.req-title { margin: 0; }
+.req-subtitle { margin: 0 0 12px; font-size: 1.1rem; }
+.req-toolbar { display: flex; justify-content: flex-end; }
+
+.req-form { display: grid; gap: 16px; max-width: 560px; }
+.req-form label, .req-actions label { display: grid; gap: 6px; font-weight: 600; }
+.req-form select, .req-form textarea, .req-actions textarea, .req-table input {
+  font: inherit; padding: 9px 11px; border: 1px solid #9db3aa; border-radius: 8px; background: #fff;
+}
+.req-info { background: #eef8f3; border-left: 4px solid #10b981; padding: 8px 14px; border-radius: 6px; }
+.req-info p { margin: 4px 0; font-weight: 400; }
+
+.req-btn {
+  font: inherit; font-weight: 600; padding: 9px 18px; border: 0; border-radius: 8px;
+  background: #0f9d6e; color: #fff; cursor: pointer;
+}
+.req-btn:hover { background: #0b8760; }
+.req-btn:disabled { opacity: .6; cursor: default; }
+.req-btn-quiet { background: #dcebe5; color: #1c2a26; }
+.req-btn-quiet:hover { background: #cbe0d7; }
+.req-btn-danger { background: #b23a2b; }
+.req-btn-danger:hover { background: #962e21; }
+.req-btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.req-link { font: inherit; background: none; border: 0; padding: 0; color: #0b7a56; text-decoration: underline; cursor: pointer; justify-self: start; }
+.req-btn:focus-visible, .req-link:focus-visible, .req-form select:focus-visible,
+.req-form textarea:focus-visible, .req-actions textarea:focus-visible, .req-table input:focus-visible {
+  outline: 3px solid #0b5c42; outline-offset: 2px;
+}
+
+.req-error, .req-field-error { color: #a63a2b; font-weight: 500; margin: 0; }
+.req-ok { color: #0b7a56; font-weight: 500; }
+
+.req-table-wrap { overflow-x: auto; padding: 0; }
+.req-table { width: 100%; border-collapse: collapse; }
+.req-table th, .req-table td { text-align: left; padding: 12px 14px; border-bottom: 1px solid #d5e4de; white-space: nowrap; }
+.req-table th { font-weight: 600; }
+
+.req-details { display: grid; grid-template-columns: 130px 1fr; gap: 10px 16px; margin: 0; }
+.req-details dt { font-weight: 600; }
+.req-details dd { margin: 0; }
+.req-actions { display: grid; gap: 12px; }
+
+.req-timeline { margin: 0; padding-left: 20px; }
+.req-timeline li { margin-bottom: 12px; }
+.req-timeline p { margin: 4px 0 0; color: #455750; }
+
+.req-badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: .875rem; font-weight: 600; }
+.req-badge-SUBMITTED { background: #e1ecf7; color: #1d4a7a; }
+.req-badge-UNDER_REVIEW { background: #fbf0d3; color: #6f5208; }
+.req-badge-APPROVED { background: #d9efe3; color: #17613f; }
+.req-badge-READY_FOR_PICKUP { background: #c4e8d4; color: #0f4a31; }
+.req-badge-REJECTED { background: #f6dcd8; color: #8a2d20; }
+
+/* Payment options (FR3.2) */
+.req-payment { display: grid; gap: 12px; max-width: 640px; }
+.req-payment-lead { margin: 0; color: #455750; font-weight: 400; }
+.req-pay-form { display: grid; gap: 14px; }
+.req-pay-methods { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.req-pay-option {
+  display: flex; align-items: center; gap: 8px; padding: 10px 12px; font-weight: 600;
+  border: 1px solid #9db3aa; border-radius: 8px; background: #fff; cursor: pointer;
+}
+.req-pay-option-on { border-color: #0f9d6e; background: #eef8f3; box-shadow: inset 0 0 0 1px #0f9d6e; }
+.req-pay-option input { accent-color: #0f9d6e; }
+.req-pay-ref { display: grid; gap: 6px; font-weight: 600; }
+.req-pay-ref input { font: inherit; padding: 9px 11px; border: 1px solid #9db3aa; border-radius: 8px; background: #fff; }
+.req-pay-ref input:focus-visible, .req-pay-option:focus-within { outline: 3px solid #0b5c42; outline-offset: 2px; }
+
+@media (max-width: 600px) {
+  .req-details { grid-template-columns: 1fr; gap: 2px; }
+  .req-details dt { margin-top: 8px; }
+}

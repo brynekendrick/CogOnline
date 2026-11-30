@@ -1,7 +1,7 @@
 import axios from "axios";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
-export const SESSION_KEY = "serviline_session";
+export const SESSION_KEY = "CogOnline_session";
 
 export function getSession() {
   try {
@@ -69,6 +69,20 @@ export const profileAPI = {
   updateProfile: (data) => apiClient.put("/api/profile", data),
   getProfileById: (id) => apiClient.get(`/api/profile/${id}`),
   updateProfileById: (id, data) => apiClient.put(`/api/profile/${id}`, data),
+};
+
+export const requestsAPI = {
+  types: () => apiClient.get("/api/document-types"),
+  updateFee: (id, fee) => apiClient.put(`/api/document-types/${id}/fee`, { fee }),
+  paymentMethods: () => apiClient.get("/api/payment-methods"),
+  create: (data) => apiClient.post("/api/requests", data),
+  mine: () => apiClient.get("/api/requests/me"),
+  queue: (status) => apiClient.get("/api/requests", { params: status ? { status } : {} }),
+  get: (id) => apiClient.get(`/api/requests/${id}`),
+  updateStatus: (id, status, remarks) =>
+    apiClient.patch(`/api/requests/${id}/status`, { status, remarks }),
+  submitPayment: (id, method, referenceNo) =>
+    apiClient.post(`/api/requests/${id}/payment`, { method, referenceNo }),
 };
 
 export function evaluatePasswordRules(password = "") {

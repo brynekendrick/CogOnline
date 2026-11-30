@@ -8,6 +8,11 @@ import ResetPassword from "./features/auth/ResetPassword";
 import ResidentDashboard from "./dashboard/ResidentDashboard";
 import EditProfile from "./dashboard/EditProfile";
 import AdminDashboard from "./dashboard/AdminDashboard";
+import MyRequests from "./features/requests/MyRequests";
+import RequestForm from "./features/requests/RequestForm";
+import RequestDetail from "./features/requests/RequestDetail";
+import StaffQueue from "./features/requests/StaffQueue";
+import FeeSettings from "./features/requests/FeeSettings";
 
 function getSession() {
   try {
@@ -36,6 +41,36 @@ function resolve(path, role) {
     if (!role) return { redirect: "/login" };
     if (role !== "ADMIN") return { redirect: "/dashboard" };
     return { element: <AdminDashboard /> };
+  }
+
+  // Certificate requests (Increment 3)
+  if (path === "/requests") {
+    if (!role) return { redirect: "/login" };
+    if (role === "ADMIN") return { redirect: "/admin/requests" };
+    return { element: <MyRequests /> };
+  }
+
+  if (path === "/requests/new") {
+    if (!role) return { redirect: "/login" };
+    if (role === "ADMIN") return { redirect: "/admin/requests" };
+    return { element: <RequestForm /> };
+  }
+
+  if (/^\/requests\/\d+$/.test(path)) {
+    if (!role) return { redirect: "/login" };
+    return { element: <RequestDetail key={path} /> };
+  }
+
+  if (path === "/admin/requests") {
+    if (!role) return { redirect: "/login" };
+    if (role !== "ADMIN") return { redirect: "/dashboard" };
+    return { element: <StaffQueue /> };
+  }
+
+  if (path === "/admin/fees") {
+    if (!role) return { redirect: "/login" };
+    if (role !== "ADMIN") return { redirect: "/dashboard" };
+    return { element: <FeeSettings /> };
   }
 
   if (path === "/edit-profile") {

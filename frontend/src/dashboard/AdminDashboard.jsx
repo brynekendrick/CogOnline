@@ -42,6 +42,8 @@ export default function AdminDashboard() {
   ).charAt(0)}`.toUpperCase();
 
   const goHome = () => navigate("/admin");
+  const goRequests = () => navigate("/admin/requests");
+  const goFees = () => navigate("/admin/fees");
   const goLogout = () => {
     sessionStorage.setItem("pre_logout_path", "/admin");
     navigate("/logout");
@@ -69,12 +71,45 @@ export default function AdminDashboard() {
               <p className="dash-eyebrow">Administrator Dashboard</p>
               <h1>Welcome, {firstName || "Admin"}</h1>
               <p>
-                Resident verification and request management will appear here as the modules are
-                enabled.
+                Review certificate requests and set fees. Resident verification will appear here as
+                the module is enabled.
               </p>
             </section>
 
             <div className="dash-grid">
+              <section className="dash-card" style={{ gridColumn: "1 / -1" }}>
+                <div className="dash-card-head">
+                  <span className="dash-card-icon">
+                    <Icon name="report" size={18} />
+                  </span>
+                  <h2>Certificate Requests</h2>
+                </div>
+
+                <div className="dash-actions">
+                  <button type="button" className="dash-action" onClick={goRequests}>
+                    <span className="dash-action-icon">
+                      <Icon name="check" size={19} />
+                    </span>
+                    <span className="dash-action-text">
+                      <strong>Review Requests</strong>
+                      <span>Approve, reject, and track resident requests</span>
+                    </span>
+                    <span className="dash-action-chevron">›</span>
+                  </button>
+
+                  <button type="button" className="dash-action" onClick={goFees}>
+                    <span className="dash-action-icon">
+                      <Icon name="edit" size={19} />
+                    </span>
+                    <span className="dash-action-text">
+                      <strong>Certificate Fees</strong>
+                      <span>Set the fee for each certificate type</span>
+                    </span>
+                    <span className="dash-action-chevron">›</span>
+                  </button>
+                </div>
+              </section>
+
               <section className="dash-card" style={{ gridColumn: "1 / -1" }}>
                 <div className="dash-card-head">
                   <span className="dash-card-icon">
