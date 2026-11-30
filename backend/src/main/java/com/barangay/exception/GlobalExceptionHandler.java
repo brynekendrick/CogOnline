@@ -39,7 +39,8 @@ public class GlobalExceptionHandler {
         String m = String.valueOf(ex.getMessage());
         String code = m.contains("users_email") ? "EMAIL_EXISTS"
                 : m.contains("users_phone") ? "PHONE_EXISTS"
-                : m.contains("users_username") ? "USERNAME_EXISTS" : "DUPLICATE";
+                : m.contains("users_username") ? "USERNAME_EXISTS"
+                : m.contains("document_requests_active_uq") ? "DUPLICATE_ACTIVE_REQUEST" : "DUPLICATE";
         return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", code));
     }
 }

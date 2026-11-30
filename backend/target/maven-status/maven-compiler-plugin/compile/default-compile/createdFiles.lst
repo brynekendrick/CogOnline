@@ -1,5 +1,5 @@
-com\barangay\dto\ChangePasswordRequest.class
 com\barangay\repository\PasswordResetTokenRepository$ResetTokenRecord.class
+com\barangay\dto\ChangePasswordRequest.class
 com\barangay\dto\ForgotPasswordRequest.class
 com\barangay\dto\ForgotPasswordResponse.class
 com\barangay\service\PasswordPolicy.class

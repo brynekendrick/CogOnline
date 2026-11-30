@@ -63,6 +63,8 @@ export default function ResidentDashboard() {
 
   const goHome = () => navigate("/dashboard");
   const goEdit = () => navigate("/edit-profile");
+  const goRequest = () => navigate("/requests/new");
+  const goMyRequests = () => navigate("/requests");
   const goLogout = () => {
     sessionStorage.setItem("pre_logout_path", "/dashboard");
     navigate("/logout");
@@ -90,7 +92,7 @@ export default function ResidentDashboard() {
               <p className="dash-eyebrow">Resident Dashboard</p>
               <h1>Welcome back, {firstName || "Resident"}</h1>
               <p>
-                Manage your profile and account details. Keep your information up to date so the
+                Request certificates, track their status, and keep your profile up to date so the
                 Barangay can serve you faster.
               </p>
             </section>
@@ -145,6 +147,28 @@ export default function ResidentDashboard() {
                 </div>
 
                 <div className="dash-actions">
+                  <button type="button" className="dash-action" onClick={goRequest}>
+                    <span className="dash-action-icon">
+                      <Icon name="report" size={19} />
+                    </span>
+                    <span className="dash-action-text">
+                      <strong>Request a Certificate</strong>
+                      <span>Barangay clearance, indigency, or residency</span>
+                    </span>
+                    <span className="dash-action-chevron">›</span>
+                  </button>
+
+                  <button type="button" className="dash-action" onClick={goMyRequests}>
+                    <span className="dash-action-icon">
+                      <Icon name="check" size={19} />
+                    </span>
+                    <span className="dash-action-text">
+                      <strong>My Requests</strong>
+                      <span>Track the status of your certificate requests</span>
+                    </span>
+                    <span className="dash-action-chevron">›</span>
+                  </button>
+
                   <button type="button" className="dash-action" onClick={goEdit}>
                     <span className="dash-action-icon">
                       <Icon name="user" size={19} />
