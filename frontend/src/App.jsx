@@ -5,6 +5,8 @@ import Login from "./features/auth/Login";
 import Logout from "./features/auth/Logout";
 import ForgotPassword from "./features/auth/ForgotPassword";
 import ResetPassword from "./features/auth/ResetPassword";
+import ChangePassword from "./features/auth/ChangePassword";
+import NotFound from "./shared/NotFound";
 import ResidentDashboard from "./dashboard/ResidentDashboard";
 import EditProfile from "./dashboard/EditProfile";
 import AdminDashboard from "./dashboard/AdminDashboard";
@@ -13,6 +15,7 @@ import RequestForm from "./features/requests/RequestForm";
 import RequestDetail from "./features/requests/RequestDetail";
 import StaffQueue from "./features/requests/StaffQueue";
 import FeeSettings from "./features/requests/FeeSettings";
+import ResidentManagement from "./features/admin/ResidentManagement";
 
 function getSession() {
   try {
@@ -43,6 +46,16 @@ function resolve(path, role) {
     return { element: <AdminDashboard /> };
   }
 
+  if (path === "/edit-profile") {
+    if (!role) return { redirect: "/login" };
+    return { element: <EditProfile /> };
+  }
+
+  if (path === "/change-password") {
+    if (!role) return { redirect: "/login" };
+    return { element: <ChangePassword /> };
+  }
+
   // Certificate requests (Increment 3)
   if (path === "/requests") {
     if (!role) return { redirect: "/login" };
@@ -67,20 +80,21 @@ function resolve(path, role) {
     return { element: <StaffQueue /> };
   }
 
+  if (path === "/admin/residents") {
+    if (!role) return { redirect: "/login" };
+    if (role !== "ADMIN") return { redirect: "/dashboard" };
+    return { element: <ResidentManagement /> };
+  }
+
   if (path === "/admin/fees") {
     if (!role) return { redirect: "/login" };
     if (role !== "ADMIN") return { redirect: "/dashboard" };
     return { element: <FeeSettings /> };
   }
 
-  if (path === "/edit-profile") {
-    if (!role) return { redirect: "/login" };
-    return { element: <EditProfile /> };
-  }
-
   if (path === "/logout") return role ? { element: <Logout /> } : { redirect: "/login" };
 
-  return { redirect: role ? home : "/login" };
+  return { element: <NotFound /> };
 }
 
 export default function App() {
@@ -105,7 +119,7 @@ export default function App() {
       window.history.replaceState(null, "", target.redirect);
       setPath(target.redirect);
     }
-  }, [path]);
+  }, [path, target.redirect]);
 
   if (target.redirect) return null;
   return target.element;

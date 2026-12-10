@@ -1,32 +1,39 @@
-import { useEffect } from "react";
-import Layout from "../../shared/Layout";
-import Icon from "../../components/ui/Icons";
+import { useCallback, useEffect, useState } from "react";
+import Icon from "../../components/UI/Icons";
+import { authAPI, clearSession, navigate } from "../../lib/api";
 import "./Logout.css";
 
 export default function Logout() {
-  const redirectToLogin = () => {
-    sessionStorage.removeItem("serviline_session");
-    window.history.pushState(null, '', '/login');
-    window.dispatchEvent(new Event('pushstate'));
-  };
+  const [busy, setBusy] = useState(false);
 
-  const redirectToDashboard = () => {
+  const redirectToLogin = useCallback(async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      // Revoke the JWT server-side so a copied token can no longer be used (ISS-04).
+      await authAPI.logout();
+    } catch {
+      // Even if revocation fails (e.g. expired token) we still clear the local session.
+    } finally {
+      clearSession();
+      sessionStorage.removeItem("pre_logout_path");
+      navigate("/login");
+    }
+  }, [busy]);
+
+  const redirectToDashboard = useCallback(() => {
+    if (busy) return;
     const preLogoutPath = sessionStorage.getItem("pre_logout_path") || "/dashboard";
-    window.history.pushState(null, '', preLogoutPath);
-    window.dispatchEvent(new Event('pushstate'));
-  };
+    navigate(preLogoutPath);
+  }, [busy]);
 
   useEffect(() => {
-    // Set up ESC key to cancel
     const handleKeyPress = (e) => {
-      if (e.key === "Escape") {
-        redirectToDashboard();
-      }
+      if (e.key === "Escape") redirectToDashboard();
     };
-
     window.addEventListener("keydown", handleKeyPress);
     return () => window.removeEventListener("keydown", handleKeyPress);
-  }, []);
+  }, [redirectToDashboard]);
 
   return (
     <div className="logout-container">
@@ -36,14 +43,14 @@ export default function Logout() {
           <Icon name="logout" size={24} />
         </div>
         <h2>Are you sure you want to logout?</h2>
-        <p>You will be signed out of your ServiLine account. Your data is safe and secure.</p>
+        <p>You will be signed out of your CogOnline account. Your data is safe and secure.</p>
 
         <div className="logout-actions">
-          <button className="btn-cancel" onClick={redirectToDashboard}>
+          <button className="btn-cancel" onClick={redirectToDashboard} disabled={busy}>
             Cancel
           </button>
-          <button className="btn-confirm-logout" onClick={redirectToLogin}>
-            Yes, Logout
+          <button className="btn-confirm-logout" onClick={redirectToLogin} disabled={busy}>
+            {busy ? "Signing out…" : "Yes, Logout"}
           </button>
         </div>
 

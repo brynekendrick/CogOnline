@@ -1,14 +1,14 @@
 package com.barangay.dto;
 
 /**
- * A payment channel the barangay accepts (FR3.2).
- * {@code requiresReference} is false for cash, which is confirmed in person at the barangay hall.
+ * One way a resident can pay a certificate fee. {@code requiresReference} tells the
+ * UI to ask for a receipt/reference number (e-wallet) instead of cash at the hall.
  */
 public record PaymentMethodResponse(
         String code,
         String name,
+        boolean requiresReference,
         String accountName,
         String accountNumber,
-        String instructions,
-        boolean requiresReference) {
+        String instructions) {
 }

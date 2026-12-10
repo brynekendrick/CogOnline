@@ -12,6 +12,7 @@ import com.barangay.exception.ApiException;
 import com.barangay.model.User;
 import com.barangay.repository.PasswordResetTokenRepository;
 import com.barangay.repository.PasswordResetTokenRepository.ResetTokenRecord;
+import com.barangay.repository.TokenRevocationRepository;
 import com.barangay.repository.UserRepository;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
@@ -36,21 +37,28 @@ public class AuthService {
 
     private final UserRepository users;
     private final PasswordResetTokenRepository resetTokens;
+    private final TokenRevocationRepository revocations;
     private final PasswordEncoder encoder;
     private final JwtService jwt;
+    private final NotificationService notifications;
 
     public AuthService(UserRepository users,
                        PasswordResetTokenRepository resetTokens,
+                       TokenRevocationRepository revocations,
                        PasswordEncoder encoder,
-                       JwtService jwt) {
+                       JwtService jwt,
+                       NotificationService notifications) {
         this.users = users;
         this.resetTokens = resetTokens;
+        this.revocations = revocations;
         this.encoder = encoder;
         this.jwt = jwt;
+        this.notifications = notifications;
     }
 
     public void register(RegisterRequest r) {
         String phone = PasswordPolicy.normalizeAndValidatePhone(r.phone());
+        PasswordPolicy.validateDob(r.dob());
         if (users.existsByEmail(r.email().trim())) throw new ApiException(HttpStatus.CONFLICT, "EMAIL_EXISTS");
         if (users.existsByPhone(phone)) throw new ApiException(HttpStatus.CONFLICT, "PHONE_EXISTS");
         if (users.existsByUsername(r.username().trim())) throw new ApiException(HttpStatus.CONFLICT, "USERNAME_EXISTS");
@@ -82,12 +90,48 @@ public class AuthService {
         }
         try {
             Claims claims = jwt.parse(authHeader.substring(7));
+            String jti = claims.getId();
+            if (jti != null && revocations.isRevoked(jti)) {
+                throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_TOKEN");
+            }
             User user = users.findById(Long.parseLong(claims.getSubject()))
                     .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_TOKEN"));
             if (!user.active()) throw new ApiException(HttpStatus.UNAUTHORIZED, "ACCOUNT_PENDING");
+            if (JwtService.issuedAt(claims).isBefore(user.tokenValidAfter())) {
+                throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_TOKEN");
+            }
             return user;
         } catch (JwtException | IllegalArgumentException e) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_TOKEN");
+        }
+    }
+
+    /** Fetches the caller and rejects non-administrators with 403. */
+    public User requireAdmin(String authHeader) {
+        User user = requireUser(authHeader);
+        if (!"ADMIN".equalsIgnoreCase(user.role())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN");
+        }
+        return user;
+    }
+
+    /**
+     * Revokes the presented token so it can no longer be used (fixes ISS-04:
+     * logout must actually invalidate the JWT). Stateless tokens are otherwise
+     * valid until they expire.
+     */
+    public void logout(String authHeader) {
+        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+            return;
+        }
+        try {
+            Claims claims = jwt.parse(authHeader.substring(7));
+            String jti = claims.getId();
+            if (jti == null) return;
+            long userId = Long.parseLong(claims.getSubject());
+            revocations.revoke(jti, userId, JwtService.expiresAt(claims));
+        } catch (JwtException | IllegalArgumentException ignored) {
+            // Nothing to revoke for an already-invalid token.
         }
     }
 
@@ -131,9 +175,12 @@ public class AuthService {
 
         resetTokens.insertToken(user.id(), tokenHash, expiresAt);
 
+        // Delivered out-of-band (ISS-03). The token is never returned to the client.
+        notifications.sendPasswordResetCode(user, rawToken, expiresAt);
+
         return new ForgotPasswordResponse(
                 "IDENTITY_VERIFIED",
-                rawToken,
+                notifications.isConfigured() ? "email" : "manual",
                 RESET_TOKEN_EXPIRY_MINUTES,
                 expiresAt);
     }

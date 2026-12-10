@@ -7,6 +7,8 @@ import java.sql.Date;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -18,11 +20,14 @@ public class UserRepository {
     private static final String COLS = """
             id, first_name, middle_name, last_name, username, email, phone, dob,
             civil_status, street, purok, barangay, city, province, postal_code,
-            password_hash, role, active, created_at, updated_at
+            password_hash, role, active, photo_path, photo_mime, photo_updated_at,
+            token_valid_after, created_at, updated_at
             """;
 
     private static final RowMapper<User> MAPPER = (rs, i) -> {
         Date dobDate = rs.getDate("dob");
+        Timestamp photoTs = rs.getTimestamp("photo_updated_at");
+        Timestamp validTs = rs.getTimestamp("token_valid_after");
         Timestamp createdTs = rs.getTimestamp("created_at");
         Timestamp updatedTs = rs.getTimestamp("updated_at");
         return new User(
@@ -44,6 +49,10 @@ public class UserRepository {
                 rs.getString("password_hash"),
                 rs.getString("role"),
                 rs.getBoolean("active"),
+                rs.getString("photo_path"),
+                rs.getString("photo_mime"),
+                photoTs != null ? photoTs.toInstant() : null,
+                validTs != null ? validTs.toInstant() : Instant.EPOCH,
                 createdTs != null ? createdTs.toInstant() : Instant.now(),
                 updatedTs != null ? updatedTs.toInstant() : Instant.now());
     };
@@ -170,9 +179,90 @@ public class UserRepository {
         jdbc.update("""
                 update users
                    set password_hash = ?,
+                       token_valid_after = now(),
                        updated_at = now()
                  where id = ?
                 """, passwordHash, userId);
+    }
+
+    /** Invalidate every JWT issued before now (used by logout-all / password change). */
+    public void invalidateTokensBefore(long userId, Instant cutoff) {
+        jdbc.update("update users set token_valid_after = ? where id = ?",
+                Timestamp.from(cutoff), userId);
+    }
+
+    public void updateActive(long userId, boolean active) {
+        jdbc.update("update users set active = ?, updated_at = now() where id = ?", active, userId);
+    }
+
+    public void updatePhoto(long userId, String path, String mime) {
+        jdbc.update("""
+                update users
+                   set photo_path = ?, photo_mime = ?, photo_updated_at = now(), updated_at = now()
+                 where id = ?
+                """, path, mime, userId);
+    }
+
+    public void clearPhoto(long userId) {
+        jdbc.update("""
+                update users
+                   set photo_path = null, photo_mime = null, photo_updated_at = null, updated_at = now()
+                 where id = ?
+                """, userId);
+    }
+
+    // ------------------------------------------------------------------
+    // Admin resident management (search + filter + pagination)
+    // ------------------------------------------------------------------
+
+    public List<User> searchResidents(String query, Boolean activeFilter, int page, int size) {
+        Query q = residentsQuery(query, activeFilter);
+        String sql = "select " + COLS + " from users" + q.where
+                + " order by created_at desc limit ? offset ?";
+        List<Object> args = new ArrayList<>(q.args);
+        args.add(size);
+        args.add((page - 1) * size);
+        return jdbc.query(sql, MAPPER, args.toArray());
+    }
+
+    public long countResidents(String query, Boolean activeFilter) {
+        Query q = residentsQuery(query, activeFilter);
+        Long total = jdbc.queryForObject("select count(*) from users" + q.where, Long.class, q.args.toArray());
+        return total == null ? 0 : total;
+    }
+
+    private record Query(String where, List<Object> args) {
+    }
+
+    private Query residentsQuery(String rawQuery, Boolean activeFilter) {
+        StringBuilder where = new StringBuilder(" where role = 'RESIDENT'");
+        List<Object> args = new ArrayList<>();
+        if (rawQuery != null && !rawQuery.isBlank()) {
+            String like = "%" + rawQuery.trim().toLowerCase() + "%";
+            where.append("""
+                     and (lower(concat_ws(' ', first_name, middle_name, last_name)) like ?
+                          or lower(username) like ?
+                          or lower(email) like ?)
+                    """);
+            args.add(like);
+            args.add(like);
+            args.add(like);
+        }
+        if (activeFilter != null) {
+            where.append(" and active = ?");
+            args.add(activeFilter);
+        }
+        return new Query(where.toString(), args);
+    }
+
+    public long countByRole(String role) {
+        Long n = jdbc.queryForObject("select count(*) from users where role = ?", Long.class, role);
+        return n == null ? 0 : n;
+    }
+
+    public long countActive() {
+        Long n = jdbc.queryForObject("select count(*) from users where active = true", Long.class);
+        return n == null ? 0 : n;
     }
 
     private static String normalizeNullable(String value) {

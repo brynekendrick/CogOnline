@@ -22,6 +22,9 @@ public record UserResponse(
         String postalCode,
         String role,
         boolean active,
+        String photoPath,
+        boolean hasPhoto,
+        Instant photoUpdatedAt,
         Instant createdAt,
         Instant updatedAt) {
 
@@ -44,6 +47,9 @@ public record UserResponse(
                 u.postalCode(),
                 u.role(),
                 u.active(),
+                u.photoPath(),
+                u.photoPath() != null && !u.photoPath().isBlank(),
+                u.photoUpdatedAt(),
                 u.createdAt(),
                 u.updatedAt());
     }

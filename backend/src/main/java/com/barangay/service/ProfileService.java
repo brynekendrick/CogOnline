@@ -5,7 +5,6 @@ import com.barangay.dto.UserResponse;
 import com.barangay.exception.ApiException;
 import com.barangay.model.User;
 import com.barangay.repository.UserRepository;
-import java.time.LocalDate;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -54,10 +53,7 @@ public class ProfileService {
     private UserResponse applyProfileUpdate(User current, UpdateProfileRequest req) {
         String phone = PasswordPolicy.normalizeAndValidatePhone(req.phone());
         PasswordPolicy.validateCivilStatus(req.civilStatus());
-
-        if (req.dob().isAfter(LocalDate.now())) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_DOB");
-        }
+        PasswordPolicy.validateDob(req.dob());
 
         String email = req.email().trim().toLowerCase();
         String username = req.username().trim();

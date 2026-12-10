@@ -1,7 +1,7 @@
 import axios from "axios";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
-export const SESSION_KEY = "CogOnline_session";
+export const SESSION_KEY = "serviline_session";
 
 export function getSession() {
   try {
@@ -83,6 +83,44 @@ export const requestsAPI = {
     apiClient.patch(`/api/requests/${id}/status`, { status, remarks }),
   submitPayment: (id, method, referenceNo) =>
     apiClient.post(`/api/requests/${id}/payment`, { method, referenceNo }),
+  confirmPayment: (id) => apiClient.patch(`/api/requests/${id}/payment/confirm`),
+  /** Starts a PayMongo (GCash/Maya) hosted checkout for this request's fee. */
+  payMongoCheckout: (id) => apiClient.post(`/api/requests/${id}/paymongo/checkout`),
+  /** Re-checks the PayMongo session and records the payment once it is paid. */
+  payMongoVerify: (id) => apiClient.post(`/api/requests/${id}/paymongo/verify`),
+};
+
+export const chatAPI = {
+  /** Sends a question to the Cog assistant (server-side Google Gemini call). */
+  ask: (message) => apiClient.post("/api/chat", { message }),
+};
+
+export const photoAPI = {
+  /** Uploads/replaces the signed-in user's profile photo (multipart, with progress). */
+  upload: (file, onProgress) => {
+    const form = new FormData();
+    form.append("file", file);
+    return apiClient.post("/api/profile/photo", form, {
+      headers: { "Content-Type": "multipart/form-data" },
+      onUploadProgress: onProgress,
+    });
+  },
+  remove: () => apiClient.delete("/api/profile/photo"),
+  /** Short-lived signed URL for a user's private photo. */
+  url: (userId) => apiClient.get(`/api/photos/${userId}`),
+};
+
+export const adminAPI = {
+  stats: () => apiClient.get("/api/admin/stats"),
+  residents: (params) => apiClient.get("/api/admin/residents", { params }),
+  resident: (id) => apiClient.get(`/api/admin/residents/${id}`),
+  updateResident: (id, data) => apiClient.put(`/api/admin/residents/${id}`, data),
+  setActive: (id, active) => apiClient.patch(`/api/admin/residents/${id}/active`, { active }),
+};
+
+export const addressAPI = {
+  provinces: () => apiClient.get("/api/address/provinces"),
+  cities: () => apiClient.get("/api/address/cities"),
 };
 
 export function evaluatePasswordRules(password = "") {

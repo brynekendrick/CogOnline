@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { requestsAPI, getSession } from "../../lib/api";
+import { requestsAPI, photoAPI, getSession } from "../../lib/api";
 import RequestsShell from "./RequestsShell";
 import StatusBadge from "./StatusBadge";
 import {
@@ -29,6 +29,7 @@ export default function RequestDetail() {
   const [remarks, setRemarks] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [photoUrl, setPhotoUrl] = useState("");
 
   // Payment form (residents paying a fee-based request)
   const [methods, setMethods] = useState([]);
@@ -36,6 +37,11 @@ export default function RequestDetail() {
   const [reference, setReference] = useState("");
   const [payError, setPayError] = useState("");
   const [payBusy, setPayBusy] = useState(false);
+
+  // PayMongo e-wallet (GCash/Maya) hosted checkout
+  const [paymongoError, setPaymongoError] = useState("");
+  const [paymongoNote, setPaymongoNote] = useState("");
+  const [paymongoBusy, setPaymongoBusy] = useState(false);
 
   useEffect(() => {
     requestsAPI
@@ -47,6 +53,22 @@ export default function RequestDetail() {
   }, [id]);
 
   const canPay = !isStaff && req?.paymentStatus === "UNPAID";
+
+  useEffect(() => {
+    if (!isStaff || !req?.residentPhotoPath) return;
+    let active = true;
+    photoAPI
+      .url(req.userId)
+      .then(({ data }) => {
+        if (active) setPhotoUrl(data.url);
+      })
+      .catch(() => {
+        /* fall back to initials */
+      });
+    return () => {
+      active = false;
+    };
+  }, [isStaff, req?.userId, req?.residentPhotoPath]);
 
   useEffect(() => {
     if (!canPay) return;
@@ -78,6 +100,19 @@ export default function RequestDetail() {
     }
   }
 
+  async function confirmPay() {
+    setError("");
+    setBusy(true);
+    try {
+      const { data } = await requestsAPI.confirmPayment(id);
+      setReq(data);
+    } catch (err) {
+      if (!handleExpiredSession(err)) setError(requestErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function pay(e) {
     e.preventDefault();
     setPayError("");
@@ -102,6 +137,37 @@ export default function RequestDetail() {
     }
   }
 
+  async function startPayMongo() {
+    setPaymongoError("");
+    setPaymongoNote("");
+    setPaymongoBusy(true);
+    try {
+      const { data } = await requestsAPI.payMongoCheckout(id);
+      window.open(data.checkoutUrl, "_blank", "noopener,noreferrer");
+      setPaymongoNote(
+        "PayMongo opened in a new tab. Finish paying with GCash or Maya, then come back here and tap “I've paid — verify”."
+      );
+    } catch (err) {
+      if (!handleExpiredSession(err)) setPaymongoError(requestErrorMessage(err));
+    } finally {
+      setPaymongoBusy(false);
+    }
+  }
+
+  async function verifyPayMongo() {
+    setPaymongoError("");
+    setPaymongoNote("");
+    setPaymongoBusy(true);
+    try {
+      const { data } = await requestsAPI.payMongoVerify(id);
+      setReq(data);
+    } catch (err) {
+      if (!handleExpiredSession(err)) setPaymongoError(requestErrorMessage(err));
+    } finally {
+      setPaymongoBusy(false);
+    }
+  }
+
   const backTo = isStaff ? "/admin/requests" : "/requests";
   const backLabel = isStaff ? "Back to all requests" : "Back to my requests";
 
@@ -113,6 +179,21 @@ export default function RequestDetail() {
       {req && (
         <>
           <section className="dash-card">
+            {isStaff && (
+              <div className="req-resident-head">
+                <div className="req-resident-avatar">
+                  {photoUrl ? (
+                    <img src={photoUrl} alt="" />
+                  ) : (
+                    (req.residentName || "?").charAt(0).toUpperCase()
+                  )}
+                </div>
+                <div>
+                  <span className="req-resident-label">Requesting resident</span>
+                  <strong className="req-resident-name">{req.residentName}</strong>
+                </div>
+              </div>
+            )}
             <dl className="req-details">
               <dt>Certificate</dt><dd>{req.type}</dd>
               <dt>Resident</dt><dd>{req.residentName}</dd>
@@ -129,9 +210,55 @@ export default function RequestDetail() {
             </dl>
           </section>
 
+          {isStaff && req.paymentStatus === "UNPAID" && (
+            <section className="dash-card req-actions">
+              <h2 className="req-subtitle">Payment confirmation</h2>
+              <p className="req-payment-lead">
+                {req.paymentReferenceNo
+                  ? `Resident submitted a ${formatPaymentMethod(req.paymentMethod)} payment with reference ${req.paymentReferenceNo}. Confirm once verified.`
+                  : "No online reference submitted. Confirm once the cash payment is received at the barangay hall counter."}
+              </p>
+              <div className="req-btn-row">
+                <button type="button" className="req-btn" onClick={confirmPay} disabled={busy}>
+                  {busy ? "Confirming…" : "Confirm payment received"}
+                </button>
+              </div>
+            </section>
+          )}
+
+          {canPay && (
+            <section className="dash-card req-payment req-paymongo">
+              <h2 className="req-subtitle">Pay instantly with GCash or Maya</h2>
+              <p className="req-payment-lead">
+                Pay {formatFee(req.fee)} through PayMongo, our e-wallet partner. A secure
+                checkout opens in a new tab; return here afterwards to record your payment.
+              </p>
+              <div className="req-btn-row">
+                <button
+                  type="button"
+                  className="req-btn"
+                  onClick={startPayMongo}
+                  disabled={paymongoBusy}
+                >
+                  {paymongoBusy ? "Opening checkout…" : "Pay with GCash / Maya"}
+                </button>
+                <button
+                  type="button"
+                  className="req-btn req-btn-quiet"
+                  onClick={verifyPayMongo}
+                  disabled={paymongoBusy}
+                >
+                  I've paid — verify
+                </button>
+              </div>
+              {paymongoNote && <p className="req-ok" role="status">{paymongoNote}</p>}
+              {paymongoError && <p className="req-error" role="alert">{paymongoError}</p>}
+            </section>
+          )}
+
           {canPay && (
             <section className="dash-card req-payment">
-              <h2 className="req-subtitle">Pay {formatFee(req.fee)}</h2>
+              <h2 className="req-subtitle">Or pay {formatFee(req.fee)} manually</h2>
               <p className="req-payment-lead">
                 Choose how you paid, then enter the reference number from your receipt so the barangay can verify it.
               </p>

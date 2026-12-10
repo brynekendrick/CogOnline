@@ -137,6 +137,9 @@
   color: #fff;
   background: linear-gradient(135deg, #059669 0%, #10b981 55%, #34d399 100%);
   box-shadow: 0 22px 50px rgba(16, 185, 129, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
 }
 
 .dash-hero::after {
@@ -159,6 +162,38 @@
   opacity: 0.9;
 }
 
+.dash-hero-main {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  min-width: 0;
+}
+
+.dash-hero-copy {
+  min-width: 0;
+}
+
+.dash-hero-avatar {
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  overflow: hidden;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  font-size: 26px;
+  font-weight: 800;
+  color: #047857;
+  background: #ffffff;
+  box-shadow: 0 12px 28px rgba(4, 78, 59, 0.3);
+}
+
+.dash-hero-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
 .dash-hero h1 {
   margin: 0 0 8px;
   font-size: 30px;
@@ -174,12 +209,65 @@
   opacity: 0.95;
 }
 
+/* Right-hand highlight + CTA, mirroring the reference banner's date/CTA block */
+.dash-hero-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  flex-shrink: 0;
+}
+
+.dash-hero-highlight {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.dash-hero-highlight-value {
+  font-size: 38px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -1px;
+}
+
+.dash-hero-highlight-label {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  opacity: 0.85;
+}
+
+.dash-hero-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 20px;
+  border: 0;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #047857;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 10px 24px rgba(4, 78, 59, 0.25);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.dash-hero-cta:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 30px rgba(4, 78, 59, 0.3);
+}
+
 /* ---------- Grid + cards ---------- */
 .dash-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  /* Two equal columns so the cards fill the row (auto-fit used to create a
+     third empty column on wide screens). Cards stretch to equal height. */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 20px;
-  align-items: start;
 }
 
 .dash-card {
@@ -279,6 +367,26 @@
   word-break: break-word;
 }
 
+/* Compact multi-column variant used for the full-width "Profile Details" card:
+   label above value, so the card stays short and fills the row. */
+.dash-info-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px 32px;
+}
+
+.dash-info-grid .dash-info-row {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 0;
+  border-bottom: none;
+}
+
+.dash-info-grid .dash-info-value {
+  text-align: left;
+}
+
 /* ---------- Quick actions ---------- */
 .dash-actions {
   display: flex;
@@ -374,10 +482,33 @@
   to { opacity: 1; transform: translateY(0); }
 }
 
+@media (min-width: 720px) {
+  .dash-hero {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 32px;
+  }
+
+  .dash-hero-side {
+    align-items: flex-end;
+    text-align: right;
+  }
+}
+
 @media (max-width: 720px) {
+  .dash-grid { grid-template-columns: 1fr; }
   .dash-topbar { padding: 12px 16px; }
   .dash-main { padding: 20px 16px; }
   .dash-user-meta { display: none; }
   .dash-hero { padding: 24px 22px; }
   .dash-hero h1 { font-size: 24px; }
+  .dash-hero-highlight-value { font-size: 30px; }
+}
+
+@media (max-width: 520px) {
+  .dash-info-grid { grid-template-columns: 1fr; }
+  .dash-hero-main { gap: 14px; }
+  .dash-hero-avatar { width: 60px; height: 60px; font-size: 22px; }
+  .dash-hero h1 { font-size: 21px; }
 }

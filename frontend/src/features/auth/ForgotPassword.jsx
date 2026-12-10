@@ -18,7 +18,6 @@ export default function ForgotPassword() {
   const [serverError, setServerError] = useState("");
   const [loading, setLoading] = useState(false);
   const [recoveryResult, setRecoveryResult] = useState(null);
-  const [copied, setCopied] = useState(false);
 
   function validateField(name, value) {
     switch (name) {
@@ -107,22 +106,6 @@ export default function ForgotPassword() {
     }
   }
 
-  async function copyToken() {
-    if (!recoveryResult?.resetToken) return;
-    try {
-      await navigator.clipboard.writeText(recoveryResult.resetToken);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // Fallback ignored if clipboard blocked
-    }
-  }
-
-  function goToReset() {
-    const token = encodeURIComponent(recoveryResult.resetToken);
-    navigate(`/reset-password?token=${token}`);
-  }
-
   function goLogin(e) {
     e.preventDefault();
     navigate("/login");
@@ -144,8 +127,8 @@ export default function ForgotPassword() {
             <h1 className="card-title">Forgot Password</h1>
             <p className="card-subtitle">
               {recoveryResult
-                ? "Your identity has been verified. Use your single-use token to set a new password."
-                : "Verify your registered account details to generate an expiring password reset token."}
+                ? "Your identity has been verified. A one-time reset code has been sent to you."
+                : "Verify your registered account details to receive a one-time password reset code."}
             </p>
           </div>
 
@@ -163,8 +146,10 @@ export default function ForgotPassword() {
                 <div>
                   <strong>Identity verified!</strong>
                   <div className="alert-subtext">
-                    This single-use reset token expires in{" "}
-                    <strong>{recoveryResult.expiresInMinutes} minutes</strong> (at{" "}
+                    {recoveryResult.delivery === "email"
+                      ? "We sent a one-time reset code to the email address on file."
+                      : "A barangay staff member will hand over your one-time reset code through your registered contact details."}{" "}
+                    It expires in <strong>{recoveryResult.expiresInMinutes} minutes</strong> (at{" "}
                     {new Date(recoveryResult.expiresAt).toLocaleTimeString([], {
                       hour: "2-digit",
                       minute: "2-digit",
@@ -174,24 +159,16 @@ export default function ForgotPassword() {
                 </div>
               </div>
 
-              <div className="token-display-group">
-                <label>Single-Use Reset Token</label>
-                <div className="token-copy-row">
-                  <code className="token-code">{recoveryResult.resetToken}</code>
-                  <button
-                    type="button"
-                    className="btn-copy-token"
-                    onClick={copyToken}
-                    title="Copy token"
-                  >
-                    <Icon name={copied ? "check" : "copy"} size={15} />
-                    <span>{copied ? "Copied" : "Copy"}</span>
-                  </button>
-                </div>
+              <div className="recovery-hint">
+                <Icon name="shield" size={15} />
+                <span>
+                  For your security, the reset code is never shown on this page. Never share it with
+                  anyone — CogOnline staff will never ask you for it.
+                </span>
               </div>
 
-              <button type="button" className="btn-primary btn-full" onClick={goToReset}>
-                Continue to Reset Password
+              <button type="button" className="btn-primary btn-full" onClick={() => navigate("/reset-password")}>
+                I Have My Reset Code
               </button>
             </div>
           ) : (
@@ -278,7 +255,7 @@ export default function ForgotPassword() {
                     Verifying Identity...
                   </span>
                 ) : (
-                  "Verify Identity & Get Reset Token"
+                  "Verify Identity & Send Reset Code"
                 )}
               </button>
             </form>

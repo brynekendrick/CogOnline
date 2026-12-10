@@ -25,6 +25,14 @@ body {
   font-family: "Inter", system-ui, sans-serif;
   background: #eaf5f0;
   color: var(--text-light);
+  /* Keep decorative blurs from creating a horizontal scrollbar on
+     small screens. `clip` (not `hidden`) so the sticky nav keeps working. */
+  overflow-x: clip;
+}
+
+img,
+svg {
+  max-width: 100%;
 }
 
 .btn-content-loading {

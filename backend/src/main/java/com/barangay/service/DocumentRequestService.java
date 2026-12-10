@@ -1,204 +1,313 @@
 package com.barangay.service;
 
-import com.barangay.dto.CreateRequestDto;
+import com.barangay.domain.PaymentStatus;
+import com.barangay.domain.RequestStatus;
+import com.barangay.dto.CreateRequestRequest;
 import com.barangay.dto.DocumentTypeResponse;
-import com.barangay.dto.HistoryResponse;
 import com.barangay.dto.PaymentMethodResponse;
-import com.barangay.dto.RequestResponse;
-import com.barangay.dto.SubmitPaymentDto;
-import com.barangay.dto.UpdateFeeDto;
-import com.barangay.dto.UpdateStatusDto;
+import com.barangay.dto.PayMongoCheckoutResponse;
+import com.barangay.dto.RequestDetailResponse;
+import com.barangay.dto.RequestSummaryResponse;
+import com.barangay.dto.StatusHistoryResponse;
+import com.barangay.dto.SubmitPaymentRequest;
+import com.barangay.dto.UpdateStatusRequest;
 import com.barangay.exception.ApiException;
 import com.barangay.model.DocumentType;
-import com.barangay.model.RequestRow;
-import com.barangay.model.RequestStatus;
+import com.barangay.model.ServiceRequest;
 import com.barangay.model.User;
-import com.barangay.repository.DocumentRequestRepository;
 import com.barangay.repository.DocumentTypeRepository;
+import com.barangay.repository.RequestStatusHistoryRepository;
+import com.barangay.repository.ServiceRequestRepository;
 import java.math.BigDecimal;
-import java.time.Year;
 import java.util.List;
-import org.springframework.beans.factory.annotation.Value;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * Document request workflow and the resident-facing payment step.
+ * Status machine: SUBMITTED -> UNDER_REVIEW -> APPROVED -> READY_FOR_PICKUP,
+ * plus REJECTED. Payment must be confirmed before a fee-based request is approved.
+ */
 @Service
 public class DocumentRequestService {
 
-    private final AuthService auth;
-    private final DocumentTypeRepository types;
-    private final DocumentRequestRepository requests;
-    private final PaymentMethodCatalog paymentMethods;
+    private static final List<PaymentMethodResponse> PAYMENT_METHODS = List.of(
+            new PaymentMethodResponse(
+                    "GCASH", "GCash (e-wallet)", true,
+                    "Barangay Santa Elena", "0917 000 0000",
+                    "Send the exact fee to the barangay GCash number, then enter the reference "
+                            + "number shown on your receipt."),
+            new PaymentMethodResponse(
+                    "MAYA", "Maya (e-wallet)", true,
+                    "Barangay Santa Elena", "0917 000 0000",
+                    "Send the exact fee to the barangay Maya number, then enter the reference "
+                            + "number shown on your receipt."),
+            new PaymentMethodResponse(
+                    "CASH", "Cash at barangay hall (walk-in)", false,
+                    null, null,
+                    "Visit the barangay hall and pay the fee at the counter. Staff will confirm "
+                            + "your payment once received."));
 
-    /** Set app.payment.enforce=true once PayMongo (Feature 3) is built: unpaid fee-based requests can't be approved. */
-    private final boolean enforcePayment;
+    private final AuthService auth;
+    private final DocumentTypeRepository documentTypes;
+    private final ServiceRequestRepository requests;
+    private final RequestStatusHistoryRepository history;
+    private final PayMongoService paymongo;
 
     public DocumentRequestService(AuthService auth,
-                                  DocumentTypeRepository types,
-                                  DocumentRequestRepository requests,
-                                  PaymentMethodCatalog paymentMethods,
-                                  @Value("${app.payment.enforce:false}") boolean enforcePayment) {
+                                  DocumentTypeRepository documentTypes,
+                                  ServiceRequestRepository requests,
+                                  RequestStatusHistoryRepository history,
+                                  PayMongoService paymongo) {
         this.auth = auth;
-        this.types = types;
+        this.documentTypes = documentTypes;
         this.requests = requests;
-        this.paymentMethods = paymentMethods;
-        this.enforcePayment = enforcePayment;
+        this.history = history;
+        this.paymongo = paymongo;
     }
 
-    // ---------- Certificate types and fees (FR3.1) ----------
+    // ------------------------------------------------------------------
+    // Certificate catalogue
+    // ------------------------------------------------------------------
 
-    public List<DocumentTypeResponse> listTypes(String authHeader) {
-        auth.requireUser(authHeader);
-        return types.findAll().stream().map(DocumentTypeResponse::from).toList();
+    public List<DocumentTypeResponse> listTypes() {
+        return documentTypes.findAllActive().stream().map(DocumentTypeResponse::from).toList();
+    }
+
+    public List<PaymentMethodResponse> listPaymentMethods() {
+        return PAYMENT_METHODS;
     }
 
     @Transactional
-    public DocumentTypeResponse updateFee(String authHeader, long typeId, UpdateFeeDto dto) {
-        User user = auth.requireUser(authHeader);
-        if (!"ADMIN".equals(user.role())) throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN");
-
-        types.findById(typeId).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "DOCUMENT_TYPE_NOT_FOUND"));
-        types.updateFee(typeId, dto.fee());
-        return DocumentTypeResponse.from(types.findById(typeId).orElseThrow());
+    public DocumentTypeResponse updateFee(String authHeader, long id, BigDecimal fee) {
+        auth.requireAdmin(authHeader);
+        DocumentType type = documentTypes.findById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "DOCUMENT_TYPE_NOT_FOUND"));
+        documentTypes.updateFee(type.id(), fee);
+        return DocumentTypeResponse.from(new DocumentType(
+                type.id(), type.code(), type.name(), type.description(), type.requirements(),
+                fee, type.active()));
     }
 
-    // ---------- FR2.1 + FR2.2: resident submits a request ----------
+    // ------------------------------------------------------------------
+    // Requests
+    // ------------------------------------------------------------------
 
     @Transactional
-    public RequestResponse create(String authHeader, CreateRequestDto dto) {
-        User user = auth.requireUser(authHeader); // also rejects unverified (inactive) accounts
-        if (!"RESIDENT".equals(user.role())) throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN");
+    public RequestDetailResponse create(String authHeader, CreateRequestRequest req) {
+        User resident = auth.requireUser(authHeader);
+        if (!"RESIDENT".equalsIgnoreCase(resident.role())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN");
+        }
 
-        DocumentType type = types.findById(dto.typeId())
+        DocumentType type = documentTypes.findById(req.typeId())
+                .filter(DocumentType::active)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "DOCUMENT_TYPE_NOT_FOUND"));
 
-        if (requests.existsActive(user.id(), type.id())) {
+        if (requests.existsOpenRequest(resident.id(), type.id())) {
             throw new ApiException(HttpStatus.CONFLICT, "DUPLICATE_ACTIVE_REQUEST");
         }
 
-        long id = requests.nextId();
-        String referenceNo = String.format("CGN-%d-%06d", Year.now().getValue(), id);
-        String paymentStatus = type.fee().compareTo(BigDecimal.ZERO) == 0 ? "NOT_REQUIRED" : "UNPAID";
+        BigDecimal fee = type.fee() == null ? BigDecimal.ZERO : type.fee();
+        String paymentStatus = fee.signum() == 0
+                ? PaymentStatus.NOT_REQUIRED.name()
+                : PaymentStatus.UNPAID.name();
 
-        requests.insert(id, user.id(), type.id(), referenceNo, dto.purpose().trim(), paymentStatus);
-        requests.addHistory(id, null, RequestStatus.SUBMITTED, "Request submitted", user.id());
-
-        return toResponse(requests.findById(id).orElseThrow());
+        long id = requests.insert(resident.id(), type.id(), req.purpose().trim(), fee, paymentStatus);
+        history.record(id, null, RequestStatus.SUBMITTED.name(), "Request submitted", resident.id());
+        return detail(id);
     }
 
-    // ---------- FR2.4: resident and staff views ----------
-
-    public List<RequestResponse> listMine(String authHeader) {
-        User user = auth.requireUser(authHeader);
-        return requests.findByUser(user.id()).stream()
-                .map(r -> RequestResponse.from(r, List.of()))
-                .toList();
+    public List<RequestSummaryResponse> myRequests(String authHeader) {
+        User resident = auth.requireUser(authHeader);
+        return requests.findByUser(resident.id()).stream().map(RequestSummaryResponse::from).toList();
     }
 
-    public List<RequestResponse> listForStaff(String authHeader, RequestStatus status) {
-        requireStaff(auth.requireUser(authHeader));
-        return requests.findAll(status).stream()
-                .map(r -> RequestResponse.from(r, List.of()))
-                .toList();
+    public List<RequestSummaryResponse> queue(String authHeader, String status) {
+        auth.requireAdmin(authHeader);
+        String normalized = null;
+        if (status != null && !status.isBlank()) {
+            try {
+                normalized = RequestStatus.parse(status).name();
+            } catch (IllegalArgumentException e) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_STATUS_TRANSITION");
+            }
+        }
+        return requests.findQueue(normalized).stream().map(RequestSummaryResponse::from).toList();
     }
 
-    public RequestResponse get(String authHeader, long id) {
-        User user = auth.requireUser(authHeader);
-        RequestRow row = requests.findById(id)
+    public RequestDetailResponse get(String authHeader, long id) {
+        User caller = auth.requireUser(authHeader);
+        ServiceRequest request = requests.findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "REQUEST_NOT_FOUND"));
-
-        // Residents can only open their own requests; others get the same "not found" answer.
-        if (!isStaff(user) && row.userId() != user.id()) {
+        boolean admin = "ADMIN".equalsIgnoreCase(caller.role());
+        if (!admin && request.userId() != caller.id()) {
+            // Do not reveal that another resident's request exists.
             throw new ApiException(HttpStatus.NOT_FOUND, "REQUEST_NOT_FOUND");
         }
-        return toResponse(row);
-    }
-
-    // ---------- FR3.2: payment options and reference number ----------
-
-    public List<PaymentMethodResponse> listPaymentMethods(String authHeader) {
-        auth.requireUser(authHeader);
-        return paymentMethods.all();
+        return toDetail(request);
     }
 
     @Transactional
-    public RequestResponse submitPayment(String authHeader, long id, SubmitPaymentDto dto) {
-        User user = auth.requireUser(authHeader);
-        RequestRow row = requests.findById(id)
+    public RequestDetailResponse updateStatus(String authHeader, long id, UpdateStatusRequest req) {
+        User admin = auth.requireAdmin(authHeader);
+        ServiceRequest request = requests.findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "REQUEST_NOT_FOUND"));
 
-        // Only the resident who owns the request may pay for it.
-        if (row.userId() != user.id()) throw new ApiException(HttpStatus.NOT_FOUND, "REQUEST_NOT_FOUND");
-
-        String method = dto.method().trim().toUpperCase();
-        if (!paymentMethods.isValidCode(method)) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_PAYMENT_METHOD");
-        }
-        if ("NOT_REQUIRED".equals(row.paymentStatus())) {
-            throw new ApiException(HttpStatus.CONFLICT, "PAYMENT_NOT_REQUIRED");
-        }
-        if ("PAID".equals(row.paymentStatus())) {
-            throw new ApiException(HttpStatus.CONFLICT, "PAYMENT_ALREADY_SUBMITTED");
+        RequestStatus current = RequestStatus.parse(request.status());
+        RequestStatus target;
+        try {
+            target = RequestStatus.parse(req.status());
+        } catch (IllegalArgumentException e) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_STATUS_TRANSITION");
         }
 
-        String reference = dto.referenceNo() == null ? "" : dto.referenceNo().trim();
-        // Cash is confirmed in person, so it has no reference number.
-        if (!"CASH".equals(method) && reference.isEmpty()) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "PAYMENT_REFERENCE_REQUIRED");
-        }
-
-        requests.submitPayment(id, method, reference.isEmpty() ? null : reference);
-        return toResponse(requests.findById(id).orElseThrow());
-    }
-
-    // ---------- FR2.3 + FR2.5: staff updates status ----------
-
-    @Transactional
-    public RequestResponse updateStatus(String authHeader, long id, UpdateStatusDto dto) {
-        User staff = requireStaff(auth.requireUser(authHeader));
-        RequestRow row = requests.findById(id)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "REQUEST_NOT_FOUND"));
-
-        RequestStatus current = row.status();
-        RequestStatus next = dto.status();
-
-        if (!current.canTransitionTo(next)) {
+        if (!current.canTransitionTo(target)) {
             throw new ApiException(HttpStatus.CONFLICT, "INVALID_STATUS_TRANSITION");
         }
 
-        String remarks = dto.remarks() == null ? "" : dto.remarks().trim();
-        if (next == RequestStatus.REJECTED && remarks.isEmpty()) {
+        String remarks = req.remarks() == null ? null : req.remarks().trim();
+        if (target == RequestStatus.REJECTED && (remarks == null || remarks.isEmpty())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "REMARKS_REQUIRED");
         }
-        if (enforcePayment && next == RequestStatus.APPROVED && "UNPAID".equals(row.paymentStatus())) {
+        if (target == RequestStatus.APPROVED
+                && request.feeAmount().signum() > 0
+                && !PaymentStatus.PAID.name().equals(request.paymentStatus())) {
             throw new ApiException(HttpStatus.CONFLICT, "PAYMENT_REQUIRED");
         }
 
-        String savedRemarks = remarks.isEmpty() ? null : remarks;
-        if (!requests.updateStatus(id, current, next, savedRemarks)) {
-            // Someone else changed it between our read and our update.
+        // Preserve useful remarks rather than wiping them on every transition.
+        String storedRemarks = remarks == null || remarks.isEmpty()
+                ? request.adminRemarks()
+                : remarks;
+
+        int updated = requests.updateStatus(id, target.name(), storedRemarks, admin.id());
+        if (updated != 1) {
             throw new ApiException(HttpStatus.CONFLICT, "INVALID_STATUS_TRANSITION");
         }
-        requests.addHistory(id, current, next, savedRemarks, staff.id());
-
-        return toResponse(requests.findById(id).orElseThrow());
+        history.record(id, current.name(), target.name(), remarks, admin.id());
+        return detail(id);
     }
 
-    // ---------- helpers ----------
+    @Transactional
+    public RequestDetailResponse submitPayment(String authHeader, long id, SubmitPaymentRequest req) {
+        User resident = auth.requireUser(authHeader);
+        ServiceRequest request = requests.findById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "REQUEST_NOT_FOUND"));
 
-    private static boolean isStaff(User user) {
-        return "ADMIN".equals(user.role()) || "STAFF".equals(user.role());
+        if (request.userId() != resident.id()) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "REQUEST_NOT_FOUND");
+        }
+
+        String status = request.paymentStatus();
+        if (PaymentStatus.NOT_REQUIRED.name().equals(status)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "PAYMENT_NOT_REQUIRED");
+        }
+        if (PaymentStatus.PAID.name().equals(status) || request.paymentReferenceNo() != null) {
+            throw new ApiException(HttpStatus.CONFLICT, "PAYMENT_ALREADY_SUBMITTED");
+        }
+
+        PaymentMethodResponse method = PAYMENT_METHODS.stream()
+                .filter(m -> m.code().equalsIgnoreCase(req.method().trim()))
+                .findFirst()
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "INVALID_PAYMENT_METHOD"));
+
+        String reference = req.referenceNo() == null ? null : req.referenceNo().trim();
+        if (method.requiresReference() && (reference == null || reference.isEmpty())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "PAYMENT_REFERENCE_REQUIRED");
+        }
+
+        int updated = requests.submitPayment(id, method.code(), reference);
+        if (updated != 1) {
+            throw new ApiException(HttpStatus.CONFLICT, "PAYMENT_ALREADY_SUBMITTED");
+        }
+        return detail(id);
     }
 
-    private static User requireStaff(User user) {
-        if (!isStaff(user)) throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN");
-        return user;
+    @Transactional
+    public RequestDetailResponse confirmPayment(String authHeader, long id) {
+        User admin = auth.requireAdmin(authHeader);
+        ServiceRequest request = requests.findById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "REQUEST_NOT_FOUND"));
+
+        if (PaymentStatus.NOT_REQUIRED.name().equals(request.paymentStatus())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "PAYMENT_NOT_REQUIRED");
+        }
+        if (PaymentStatus.UNPAID.name().equals(request.paymentStatus())) {
+            requests.confirmPayment(id, admin.id());
+        }
+        return detail(id);
     }
 
-    private RequestResponse toResponse(RequestRow row) {
-        List<HistoryResponse> history = requests.history(row.id()).stream()
-                .map(HistoryResponse::from).toList();
-        return RequestResponse.from(row, history);
+    // ------------------------------------------------------------------
+    // PayMongo e-wallet checkout (external integration)
+    // ------------------------------------------------------------------
+
+    /** Resident starts an online GCash/Maya checkout for this request's fee. */
+    @Transactional
+    public PayMongoCheckoutResponse startPayMongoCheckout(String authHeader, long id) {
+        User resident = auth.requireUser(authHeader);
+        ServiceRequest request = requests.findById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "REQUEST_NOT_FOUND"));
+        if (request.userId() != resident.id()) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "REQUEST_NOT_FOUND");
+        }
+        String status = request.paymentStatus();
+        if (PaymentStatus.NOT_REQUIRED.name().equals(status)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "PAYMENT_NOT_REQUIRED");
+        }
+        if (PaymentStatus.PAID.name().equals(status) || request.paymentReferenceNo() != null) {
+            throw new ApiException(HttpStatus.CONFLICT, "PAYMENT_ALREADY_SUBMITTED");
+        }
+
+        PayMongoService.Checkout checkout = paymongo.createCheckout(
+                request.referenceNo(), request.documentTypeName(), request.feeAmount());
+        requests.savePayMongoCheckout(id, checkout.checkoutId(), checkout.status());
+        return new PayMongoCheckoutResponse(checkout.checkoutId(), checkout.checkoutUrl());
+    }
+
+    /** Resident returns from PayMongo; verify the session and record the payment. */
+    @Transactional
+    public RequestDetailResponse verifyPayMongoPayment(String authHeader, long id) {
+        User resident = auth.requireUser(authHeader);
+        ServiceRequest request = requests.findById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "REQUEST_NOT_FOUND"));
+        if (request.userId() != resident.id()) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "REQUEST_NOT_FOUND");
+        }
+
+        String checkoutId = requests.findPayMongoCheckoutId(id);
+        if (checkoutId == null || checkoutId.isBlank()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "PAYMONGO_NO_CHECKOUT");
+        }
+
+        PayMongoService.CheckoutStatus status = paymongo.retrieveStatus(checkoutId);
+        if (!status.paid()) {
+            throw new ApiException(HttpStatus.CONFLICT, "PAYMONGO_NOT_PAID");
+        }
+        if (request.paymentReferenceNo() == null) {
+            String reference = status.referenceNo() == null ? checkoutId : status.referenceNo();
+            requests.submitPayment(id, "PAYMONGO", reference);
+            requests.savePayMongoCheckout(id, checkoutId, "paid");
+        }
+        return detail(id);
+    }
+
+    // ------------------------------------------------------------------
+    // Helpers
+    // ------------------------------------------------------------------
+
+    private RequestDetailResponse detail(long id) {
+        ServiceRequest request = requests.findById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "REQUEST_NOT_FOUND"));
+        return toDetail(request);
+    }
+
+    private RequestDetailResponse toDetail(ServiceRequest request) {
+        List<StatusHistoryResponse> trail = history.findByRequest(request.id())
+                .stream().map(StatusHistoryResponse::from).toList();
+        return RequestDetailResponse.from(request, trail);
     }
 }

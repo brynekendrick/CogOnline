@@ -1,0 +1,16 @@
+target/
+!.mvn/wrapper/maven-wrapper.jar
+.mvn/wrapper/maven-wrapper.properties.bak
+# Locally bootstrapped Maven (downloaded by mvnw on first run)
+.mvn/apache-maven-*/
+.mvn/maven.zip
+
+# Environment / secrets
+.env
+*.env
+!.env.example
+
+# IDE
+.idea/
+*.iml
+.vscode/

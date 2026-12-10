@@ -1,6 +1,7 @@
 package com.barangay.service;
 
 import com.barangay.exception.ApiException;
+import java.time.LocalDate;
 import java.util.Set;
 import org.springframework.http.HttpStatus;
 
@@ -9,7 +10,27 @@ public final class PasswordPolicy {
     private static final Set<String> VALID_CIVIL_STATUSES =
             Set.of("Single", "Married", "Widowed", "Separated");
 
+    /** Nobody can be born before this year; guards against typos like "0102" (ISS-01). */
+    private static final LocalDate EARLIEST_DOB = LocalDate.of(1900, 1, 1);
+
     private PasswordPolicy() {
+    }
+
+    /**
+     * Rejects future dates and unrealistic birth years (fixes ISS-01: "unrealistic
+     * birth years"). Also caps age at a plausible 120 years.
+     */
+    public static void validateDob(LocalDate dob) {
+        if (dob == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_DOB");
+        }
+        LocalDate today = LocalDate.now();
+        if (dob.isAfter(today)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_DOB");
+        }
+        if (dob.isBefore(EARLIEST_DOB) || dob.isBefore(today.minusYears(120))) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_DOB");
+        }
     }
 
     public static String normalizeAndValidatePhone(String rawPhone) {

@@ -1,0 +1,22 @@
+# Dependencies / build output
+node_modules/
+dist/
+target/
+*.log
+
+# Environment / secrets — never commit real credentials
+.env
+.env.local
+*.env
+!.env.example
+
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+backend/target/
+frontend/dist/
+frontend/node_modules/

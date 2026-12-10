@@ -9,8 +9,12 @@ const MESSAGES = {
   PAYMENT_REQUIRED: "The fee must be paid before this request can be approved.",
   INVALID_PAYMENT_METHOD: "Choose one of the listed payment methods.",
   PAYMENT_NOT_REQUIRED: "This certificate is free, so no payment is needed.",
-  PAYMENT_ALREADY_SUBMITTED: "A payment reference has already been submitted for this request.",
+  PAYMENT_ALREADY_SUBMITTED: "A payment is already recorded (or waiting) for this request.",
   PAYMENT_REFERENCE_REQUIRED: "Enter the reference number from your payment receipt.",
+  PAYMONGO_UNAVAILABLE: "The PayMongo e-wallet service is temporarily unavailable. Please try again in a moment.",
+  PAYMONGO_NOT_CONFIGURED: "E-wallet payment isn't available right now. Please pay at the barangay hall instead.",
+  PAYMONGO_NO_CHECKOUT: "Start an e-wallet checkout first, then come back and verify your payment.",
+  PAYMONGO_NOT_PAID: "We haven't seen your e-wallet payment yet. Finish paying in GCash/Maya, then tap Verify again.",
   FORBIDDEN: "Your account doesn't have access to this action.",
   ACCOUNT_PENDING: "Your account is waiting for confirmation from the Barangay.",
   VALIDATION_ERROR: "Check the highlighted fields and try again.",
@@ -52,6 +56,7 @@ const PAYMENT_METHOD_LABELS = {
   MAYA: "Maya",
   BANK_TRANSFER: "Bank transfer",
   CASH: "Cash at barangay hall",
+  PAYMONGO: "PayMongo (GCash / Maya)",
 };
 
 export function formatPayment(status) {

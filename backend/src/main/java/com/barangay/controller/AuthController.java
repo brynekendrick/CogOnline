@@ -37,9 +37,11 @@ public class AuthController {
         return auth.login(req);
     }
 
-    /** JWTs are stateless: the real logout is the frontend deleting the session. */
+    /** Revokes the presented JWT so it cannot be reused before it expires (ISS-04). */
     @PostMapping("/logout")
-    public Map<String, String> logout() {
+    public Map<String, String> logout(
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        auth.logout(authHeader);
         return Map.of("message", "LOGGED_OUT");
     }
 
